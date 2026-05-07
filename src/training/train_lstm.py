@@ -1,12 +1,10 @@
 import warnings
-from pathlib import Path
 import argparse
 
 import joblib
 import numpy as np
 import pandas as pd
 import tensorflow as tf
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.preprocessing import MinMaxScaler
 from tensorflow.keras.callbacks import EarlyStopping
 from tensorflow.keras.layers import LSTM, Dense, Dropout

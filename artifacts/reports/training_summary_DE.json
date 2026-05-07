@@ -1,0 +1,138 @@
+{
+  "csv_path": "/home/ubuntu/repos/energoforecast/data/processed/entsoe_timeseries_2025_hourly.csv",
+  "n_rows": 59160,
+  "date_min": "2019-01-01T00:00:00",
+  "date_max": "2025-09-30T23:00:00",
+  "seq_len": 168,
+  "horizon": 24,
+  "splits": {
+    "train": 0.7,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "use_calendar": true,
+  "use_weather": false,
+  "extra_cols": [],
+  "models": [
+    {
+      "name": "lstm",
+      "model_path": "/home/ubuntu/repos/energoforecast/artifacts/models/lstm_DE.keras",
+      "metadata_path": "/home/ubuntu/repos/energoforecast/artifacts/models/metadata_DE.pkl",
+      "history_plot": "/home/ubuntu/repos/energoforecast/artifacts/reports/training_history_lstm_DE.png",
+      "feature_columns": [
+        "consumption_MW",
+        "hour_sin",
+        "hour_cos",
+        "dow_sin",
+        "dow_cos",
+        "month_sin",
+        "month_cos",
+        "is_weekend",
+        "is_holiday"
+      ],
+      "n_train_samples": 41221,
+      "n_val_samples": 8683,
+      "n_test_samples": 8683,
+      "train_metrics": {
+        "mae": 6828.5849609375,
+        "rmse": 8358.708984375,
+        "mape": 11.935503005981445,
+        "smape": 12.870323181152344,
+        "r2": 0.26904310623346994
+      },
+      "val_metrics": {
+        "mae": 5277.783203125,
+        "rmse": 6547.93896484375,
+        "mape": 9.90703010559082,
+        "smape": 10.319146156311035,
+        "r2": 0.49407231307800825
+      },
+      "test_metrics": {
+        "mae": 5007.53955078125,
+        "rmse": 6264.27099609375,
+        "mape": 9.418132781982422,
+        "smape": 9.814009666442871,
+        "r2": 0.5236973209982134
+      },
+      "history": {
+        "loss": [
+          0.040320076048374176,
+          0.019582856446504593
+        ],
+        "mae": [
+          0.15149150788784027,
+          0.10801684856414795
+        ],
+        "val_loss": [
+          0.05222361162304878,
+          0.017035141587257385
+        ],
+        "val_mae": [
+          0.1881403774023056,
+          0.10520098358392715
+        ],
+        "learning_rate": [
+          0.0010000000474974513,
+          0.0010000000474974513
+        ]
+      }
+    }
+  ],
+  "baselines": [
+    {
+      "name": "naive_last",
+      "n_windows": 369,
+      "metrics": {
+        "mae": 6430.1826171875,
+        "rmse": 7881.46923828125,
+        "mape": 12.919147491455078,
+        "smape": 12.524177551269531,
+        "r2": 0.24398148173166456
+      }
+    },
+    {
+      "name": "seasonal_naive_24h",
+      "n_windows": 369,
+      "metrics": {
+        "mae": 3921.3388671875,
+        "rmse": 5816.3076171875,
+        "mape": 7.580190181732178,
+        "smape": 7.6320648193359375,
+        "r2": 0.5882697549180932
+      }
+    },
+    {
+      "name": "seasonal_naive_168h",
+      "n_windows": 369,
+      "metrics": {
+        "mae": 2690.98046875,
+        "rmse": 4098.7373046875,
+        "mape": 5.215555667877197,
+        "smape": 5.179180145263672,
+        "r2": 0.7955353795944189
+      }
+    },
+    {
+      "name": "moving_avg_24h",
+      "n_windows": 369,
+      "metrics": {
+        "mae": 6545.37060546875,
+        "rmse": 8029.30615234375,
+        "mape": 12.946550369262695,
+        "smape": 12.577102661132812,
+        "r2": 0.21535340685952653
+      }
+    },
+    {
+      "name": "hour_of_week_mean",
+      "n_windows": 369,
+      "metrics": {
+        "mae": 4843.6298828125,
+        "rmse": 5845.2294921875,
+        "mape": 9.567858695983887,
+        "smape": 9.1121826171875,
+        "r2": 0.584164866699775
+      }
+    }
+  ]
+}

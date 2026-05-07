@@ -91,13 +91,13 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setStyleSheet("background:transparent;")
 
-        self.page_overview = OverviewPage()
+        self.page_overview = OverviewPage(self.paths)
         self.page_forecast = ForecastPage(self.paths)
-        self.page_analytics = AnalyticsPage()
-        self.page_data = DataPage()
-        self.page_model = ModelPage()
-        self.page_reports = ReportsPage()
-        self.page_arch = ArchitecturePage()
+        self.page_analytics = AnalyticsPage(self.paths)
+        self.page_data = DataPage(self.paths)
+        self.page_model = ModelPage(self.paths)
+        self.page_reports = ReportsPage(self.paths)
+        self.page_arch = ArchitecturePage(self.paths)
 
         self.stack.addWidget(self.page_overview)   # 0
         self.stack.addWidget(self.page_forecast)   # 1

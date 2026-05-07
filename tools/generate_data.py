@@ -1,121 +1,149 @@
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
-    QPushButton, QStackedWidget, QLabel, QFrame
-)
+"""Data preparation utility.
+
+Two modes:
+
+1. ``synthetic``: build a plausible hourly electricity consumption series for
+   testing/demo. Useful when the real CSV is missing or too large to ship.
+2. ``weather``: download Open-Meteo Archive weather for Germany covering the
+   same period as the consumption CSV and cache it under ``data/cache/``.
+
+Examples::
+
+    python -m tools.generate_data synthetic --days 365
+    python -m tools.generate_data weather --region DE
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 from src.core.path import AppPaths
 
-from src.ui.pages.overview_page import OverviewPage
-from src.ui.pages.forecast_page import ForecastPage
-from src.ui.pages.analytics_page import AnalyticsPage
-from src.ui.pages.data_page import DataPage
-from src.ui.pages.model_page import ModelPage
-from src.ui.pages.reports_page import ReportsPage
-from src.ui.pages.architecture_page import ArchitecturePage
+
+logger = logging.getLogger("generate_data")
 
 
-class MainWindow(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("Energy Forecast System")
-        self.resize(1360, 860)
+def _setup_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
 
-        # Единые пути приложения
-        self.paths = AppPaths.make()
 
-        root = QWidget()
-        root.setStyleSheet("background:#0B0F19; color:#E5E7EB;")
-        self.setCentralWidget(root)
+def generate_synthetic_consumption(
+    *,
+    start: str = "2024-01-01",
+    days: int = 365,
+    base_load_mw: float = 55_000.0,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Build a synthetic hourly consumption series with realistic seasonality.
 
-        layout = QHBoxLayout(root)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(12)
+    The signal is a sum of:
+    - daily cycle (peaks ~08-10 and ~18-20)
+    - weekly cycle (weekend dip)
+    - yearly cycle (winter peak)
+    - small white noise
+    """
+    rng = np.random.default_rng(seed)
+    n = days * 24
+    idx = pd.date_range(start=start, periods=n, freq="h")
 
-        # ---------------- Sidebar ----------------
-        sidebar = QFrame()
-        sidebar.setFixedWidth(240)
-        sidebar.setStyleSheet(
-            "background:#0F172A; border:1px solid #243041; border-radius:18px;"
-        )
-        sb = QVBoxLayout(sidebar)
-        sb.setContentsMargins(14, 14, 14, 14)
-        sb.setSpacing(10)
+    hour = idx.hour.to_numpy()
+    dow = idx.dayofweek.to_numpy()
+    doy = idx.dayofyear.to_numpy()
 
-        title = QLabel("EnergoForecast")
-        title.setStyleSheet("font-size:18px; font-weight:900;")
-        sb.addWidget(title)
+    daily = (
+        np.sin(2 * np.pi * (hour - 6) / 24) * 6000.0
+        + np.sin(2 * np.pi * (hour - 18) / 24) * 4000.0
+    )
+    weekly = -np.where(dow >= 5, 5000.0, 0.0)
+    yearly = np.cos(2 * np.pi * (doy - 15) / 365.0) * 8000.0  # winter peak
+    noise = rng.normal(0.0, 1500.0, size=n)
 
-        def mk_btn(text: str) -> QPushButton:
-            button = QPushButton(text)
-            button.setCursor(Qt.PointingHandCursor)
-            button.setStyleSheet("""
-                QPushButton {
-                    text-align: left;
-                    padding: 10px 12px;
-                    border-radius: 12px;
-                    background: #0B1220;
-                    border: 1px solid #243041;
-                    font-weight: 700;
-                }
-                QPushButton:hover {
-                    background: #111827;
-                }
-            """)
-            return button
+    consumption = base_load_mw + daily + weekly + yearly + noise
+    consumption = np.clip(consumption, base_load_mw * 0.4, base_load_mw * 1.8)
 
-        self.btn_overview = mk_btn("1) Overview")
-        self.btn_forecast = mk_btn("2) Forecast")
-        self.btn_analytics = mk_btn("3) Analytics")
-        self.btn_data = mk_btn("4) Data")
-        self.btn_model = mk_btn("5) Model")
-        self.btn_reports = mk_btn("6) Reports")
-        self.btn_arch = mk_btn("7) Architecture")
+    return pd.DataFrame({"Datetime": idx, "consumption_MW": consumption}).set_index(
+        "Datetime"
+    )
 
-        for button in [
-            self.btn_overview,
-            self.btn_forecast,
-            self.btn_analytics,
-            self.btn_data,
-            self.btn_model,
-            self.btn_reports,
-            self.btn_arch,
-        ]:
-            sb.addWidget(button)
 
-        sb.addStretch(1)
-        layout.addWidget(sidebar)
+def cmd_synthetic(args: argparse.Namespace) -> int:
+    paths = AppPaths.make()
+    out = Path(args.output) if args.output else paths.processed_data_dir / "synthetic_hourly.csv"
+    df = generate_synthetic_consumption(start=args.start, days=args.days, seed=args.seed)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.reset_index().to_csv(out, index=False)
+    logger.info("Wrote %s rows to %s (%s — %s)", len(df), out, df.index.min(), df.index.max())
+    return 0
 
-        # ---------------- Pages ----------------
-        self.stack = QStackedWidget()
-        self.stack.setStyleSheet("background:transparent;")
 
-        self.page_overview = OverviewPage()
-        self.page_forecast = ForecastPage(self.paths)
-        self.page_analytics = AnalyticsPage()
-        self.page_data = DataPage()
-        self.page_model = ModelPage()
-        self.page_reports = ReportsPage()
-        self.page_arch = ArchitecturePage()
+def cmd_weather(args: argparse.Namespace) -> int:
+    paths = AppPaths.make()
+    csv_path = (
+        Path(args.consumption_csv)
+        if args.consumption_csv
+        else paths.processed_data_dir / "entsoe_timeseries_2025_hourly.csv"
+    )
+    if not csv_path.exists():
+        logger.error("Consumption CSV not found: %s", csv_path)
+        return 1
 
-        self.stack.addWidget(self.page_overview)   # 0
-        self.stack.addWidget(self.page_forecast)   # 1
-        self.stack.addWidget(self.page_analytics)  # 2
-        self.stack.addWidget(self.page_data)       # 3
-        self.stack.addWidget(self.page_model)      # 4
-        self.stack.addWidget(self.page_reports)    # 5
-        self.stack.addWidget(self.page_arch)       # 6
+    from src.data.loader import load_consumption_csv
+    from src.data.weather import (
+        DEFAULT_LATITUDE,
+        DEFAULT_LONGITUDE,
+        WeatherRequest,
+        fetch_open_meteo_hourly,
+    )
 
-        layout.addWidget(self.stack, 1)
+    df = load_consumption_csv(csv_path)
+    start = df.index.min().strftime("%Y-%m-%d")
+    end = df.index.max().strftime("%Y-%m-%d")
 
-        # ---------------- Routing ----------------
-        self.btn_overview.clicked.connect(lambda: self.stack.setCurrentIndex(0))
-        self.btn_forecast.clicked.connect(lambda: self.stack.setCurrentIndex(1))
-        self.btn_analytics.clicked.connect(lambda: self.stack.setCurrentIndex(2))
-        self.btn_data.clicked.connect(lambda: self.stack.setCurrentIndex(3))
-        self.btn_model.clicked.connect(lambda: self.stack.setCurrentIndex(4))
-        self.btn_reports.clicked.connect(lambda: self.stack.setCurrentIndex(5))
-        self.btn_arch.clicked.connect(lambda: self.stack.setCurrentIndex(6))
+    cache = paths.data_dir / "cache" / f"weather_{args.region}.csv"
+    logger.info(
+        "Fetching Open-Meteo archive for %s..%s near (%s, %s) -> %s",
+        start, end, DEFAULT_LATITUDE, DEFAULT_LONGITUDE, cache,
+    )
+    weather = fetch_open_meteo_hourly(
+        WeatherRequest(start_date=start, end_date=end),
+        cache_path=cache,
+    )
+    logger.info("Got %s rows of weather. Saved to %s", len(weather), cache)
+    return 0
 
-        # Стартовая страница
-        self.stack.setCurrentIndex(1)
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Data preparation utilities")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_synth = sub.add_parser("synthetic", help="Generate a synthetic hourly consumption CSV")
+    p_synth.add_argument("--start", type=str, default="2024-01-01")
+    p_synth.add_argument("--days", type=int, default=365)
+    p_synth.add_argument("--seed", type=int, default=42)
+    p_synth.add_argument("--output", type=str, default=None)
+    p_synth.set_defaults(func=cmd_synthetic)
+
+    p_weather = sub.add_parser("weather", help="Download Open-Meteo weather for the consumption period")
+    p_weather.add_argument("--region", type=str, default="DE")
+    p_weather.add_argument("--consumption-csv", type=str, default=None)
+    p_weather.set_defaults(func=cmd_weather)
+
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    _setup_logging()
+    args = _parse_args(argv)
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
