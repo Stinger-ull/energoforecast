@@ -27,6 +27,7 @@ from docx.shared import Cm, Pt, RGBColor
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs" / "diploma"
 DIAGRAMS = DOCS / "diagrams"
+SCREENSHOTS = DOCS / "screenshots"
 ARTIFACTS = ROOT / "artifacts"
 OUTPUT = DOCS / "output" / "diploma_report.docx"
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
@@ -625,9 +626,32 @@ def chapter_2(doc) -> None:
 
 def chapter_3(doc) -> None:
     add_h1(doc, "3 Программная реализация")
-    for title, text in CH3_SECTIONS.items():
-        add_h2(doc, title)
+    titles = list(CH3_SECTIONS.keys())
+    texts  = list(CH3_SECTIONS.values())
+
+    # Find the GUI section (typically titled "3.9 Графический интерфейс
+    # пользователя" or similar — match by index 8 if present).
+    gui_idx = None
+    for i, t in enumerate(titles):
+        if "интерфейс" in t.lower() or "gui" in t.lower():
+            gui_idx = i
+            break
+
+    for i, (t, text) in enumerate(zip(titles, texts)):
+        add_h2(doc, t)
         add_paragraphs(doc, text.strip())
+        if i == gui_idx:
+            screens = [
+                ("page_1_overview.png",     "Рисунок 3.1 — Страница «Обзор»"),
+                ("page_2_forecast.png",     "Рисунок 3.2 — Страница «Прогноз»"),
+                ("page_3_analytics.png",    "Рисунок 3.3 — Страница «Аналитика»"),
+                ("page_4_data.png",         "Рисунок 3.4 — Страница «Данные»"),
+                ("page_5_model.png",        "Рисунок 3.5 — Страница «Модель»"),
+                ("page_6_reports.png",      "Рисунок 3.6 — Страница «Отчёты»"),
+                ("page_7_architecture.png", "Рисунок 3.7 — Страница «Архитектура»"),
+            ]
+            for fname, cap in screens:
+                _embed_image_if_exists(doc, SCREENSHOTS / fname, 15.5, cap)
 
 
 def chapter_4(doc) -> None:
